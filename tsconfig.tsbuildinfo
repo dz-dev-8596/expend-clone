@@ -1,0 +1,1 @@
+{"root":["./src/App.tsx","./src/db.ts","./src/main.tsx","./src/utils.ts","./src/components/BottomNav.tsx","./src/components/Icons.tsx","./src/screens/AddTransactionModal.tsx","./src/screens/HomeScreen.tsx","./src/screens/ManageModal.tsx","./src/screens/ProfileScreen.tsx","./src/screens/ReportsScreen.tsx","./src/screens/TransactionsScreen.tsx"],"version":"5.6.3"}
