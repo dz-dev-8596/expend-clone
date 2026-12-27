@@ -2,7 +2,7 @@
   "name": "eXpend — متتبع الميزانية",
   "short_name": "eXpend",
   "description": "متتبع المصروفات والميزانية الشخصية المحلي بالكامل",
-  "start_url": "/",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#F4F6FA",
   "theme_color": "#4F6EF7",
@@ -10,7 +10,7 @@
   "lang": "ar",
   "icons": [
     {
-      "src": "/icon-192.svg",
+      "src": "./icon-192.svg",
       "sizes": "192x192",
       "type": "image/svg+xml"
     }
