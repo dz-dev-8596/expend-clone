@@ -1,0 +1,1537 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>قِسط — ميزانية الأسرة والمصاريف</title>
+  <meta name="claude:search" content="قِسط تطبيق عربي تجريبي لميزانية الأسرة. يسجل المداخيل والمصاريف والسلف والديون وأهداف الادخار، مع تصدير النسخة الاحتياطية واستيرادها. يدعم العربية والفرنسية والإنجليزية.">
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            emeraldQist: {
+              50: '#EEF2FF',
+              100: '#E0E7FF',
+              200: '#C7D2FE',
+              500: '#4F6EF7',
+              600: '#435EE0',
+              700: '#2F3643',
+              800: '#252B36',
+              900: '#5A6170',
+            }
+          },
+          fontFamily: {
+            sans: ['Cairo', 'Inter', 'system-ui', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Cairo', 'Inter', system-ui, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .bdi-num {
+      unicode-bidi: isolate;
+      direction: ltr;
+      display: inline-block;
+    }
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(79, 110, 247, 0.25); border-radius: 999px; }
+    .safe-bottom { padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px)); }
+    .nav-safe { padding-bottom: env(safe-area-inset-bottom, 0px); }
+    @keyframes slideDown {
+      from { opacity: 0; transform: translateY(-8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-slide { animation: slideDown 0.22s ease-out; }
+  </style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>[data-do="reset"],[data-do="save-names"]{display:none!important}</style>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#5A6170">
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");</script>
+<style>input,select,textarea{min-width:0;max-width:100%}html,body{overflow-x:hidden}input[type=date]{text-align:right}</style>
+<style>
+html.over .bg-emeraldQist-700{background-color:color-mix(in srgb,#b91c1c var(--over),#5A6170)!important}
+html.over .from-emeraldQist-700{background-image:linear-gradient(to bottom right,color-mix(in srgb,#b91c1c var(--over),#5A6170),color-mix(in srgb,#7f1d1d var(--over),#3A4151))!important}
+html.over body,html.over #app{background-color:color-mix(in srgb,#dc2626 calc(var(--over) * .14),#F4F6FA)!important}
+html.over.dark body,html.over.dark #app{background-color:color-mix(in srgb,#dc2626 calc(var(--over) * .16),#0F1218)!important}
+</style>
+</head>
+<body class="bg-[#F4F6FA] dark:bg-[#0F1218] text-[#1E2430] dark:text-[#F1F5F9] min-h-screen transition-colors duration-200">
+
+  <!-- Main App Container -->
+  <div id="app" class="max-w-lg mx-auto min-h-screen flex flex-col relative bg-[#F4F6FA] dark:bg-[#0F1218]"></div>
+
+  <!-- Toast / Status Banner Container -->
+  <div id="toast-root" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md pointer-events-none flex flex-col gap-2"></div>
+
+  <script>
+    /* =====================================================================
+       1. LOCALIZATION DICTIONARY (ar, fr, en)
+       ===================================================================== */
+    const I18N = {
+      ar: {
+        dir: 'rtl',
+        app_name: 'قِسط',
+        app_subtitle: 'ميزانية الأسرة والمصاريف',
+        currency: 'دج',
+        active_user: 'أستعمله الآن',
+        nav_home: 'الرئيسية',
+        nav_debts: 'الديون',
+        nav_goals: 'الأهداف',
+        nav_settings: 'السجل والإعدادات',
+        wallet_cash: 'نقدًا',
+        total_cash_balance: 'الرصيد النقدي المتاح',
+        monthly_income: 'مداخيل الشهر',
+        monthly_expenses: 'مصاريف الشهر',
+        debt_repayments: 'تسديد الديون',
+        savings: 'الادخار',
+        spending_by_member: 'نسب الصرف حسب الشخص',
+        no_expenses_month: 'لا توجد مصاريف هذا الشهر بعد',
+        sync_active: 'مزامنة آنية',
+        tab_expense: 'مصروف',
+        tab_income: 'دخل',
+        tab_loan: 'سلفة',
+        amount: 'المبلغ (دج)',
+        item_placeholder: 'ماذا اشتريت؟ (مثال: خضر، فلفل، خبز...)',
+        income_placeholder: 'مصدر الدخل (مثال: راتب، منحة، عمل حر...)',
+        loan_placeholder: 'اسم صاحب السلفة (المُقرض)',
+        place_placeholder: 'مكان الشراء (اختياري)',
+        spent_by: 'من صرف؟',
+        received_by: 'من استلم المال؟',
+        date: 'التاريخ',
+        payment_mode: 'طريقة الدفع',
+        paid_cash_now: 'مدفوع نقدًا الآن',
+        buy_on_debt: 'اشتريت بالدين (قبل الدخل)',
+        creditor_name: 'اسم الدائن (الشخص أو التاجر)',
+        is_monthly_salary: 'هذا هو الراتب الشهري',
+        save_and_notify: 'حفظ وإشعار الطرف الآخر',
+        recent_tx: 'آخر العمليات',
+        no_tx: 'لا توجد عمليات بعد.',
+        delete: 'حذف',
+        confirm_delete: 'تأكيد؟',
+        pre_payday_alert: 'تنبيه: ديون مستحقة قبل الدخل بقيمة',
+        settle_now: 'تسوية الآن',
+        notifications: 'إشعارات الطرف الآخر',
+        mark_read: 'تمت القراءة',
+        debts_title: 'الديون المجمعة حسب الدائن',
+        no_debts: 'لا توجد ديون مسجلة حاليًا. ممتاز!',
+        current_debt: 'حالي (قبل الدخل)',
+        past_debt: 'سابق (قديم)',
+        due_date: 'الأجل',
+        settle_full: 'تسديد كامل',
+        partial_pay_placeholder: 'مبلغ جزئي',
+        pay_btn: 'سدّد',
+        move_to_past: 'ترحيل الديون الحالية إلى السابقة',
+        add_old_debt: 'إضافة دين قديم بآجاله',
+        save_debt: 'حفظ الدين',
+        goals_title: 'الأهداف المسطّرة (مجانية بالكامل)',
+        no_goals: 'لا توجد أهداف بعد. أضف هدفك الأول!',
+        saved_of: 'مُجمّع من',
+        add_to_goal: 'أضف مبلغًا',
+        add_btn: 'أضف',
+        creditor_if_short: 'اسم الدائن إن لم يكفِ النقد',
+        new_goal: 'هدف ادخار جديد',
+        goal_name: 'اسم الهدف (مثال: سيارة، عمرة، تجهيز البيت)',
+        target_amount: 'المبلغ المطلوب',
+        save_goal: 'حفظ الهدف',
+        change_log: 'سجل التغييرات العائلي',
+        empty_log: 'السجل فارغ.',
+        partner_names: 'أسماء الشركاء',
+        husband_name: 'اسم الزوج',
+        wife_name: 'اسم الزوجة',
+        save_names: 'حفظ الأسماء',
+        data_settings: 'البيانات والمظهر',
+        language: 'اللغة',
+        dark_mode: 'الوضع الليلي',
+        light_mode: 'الوضع النهاري',
+        export_json: 'تصدير نسخة احتياطية (JSON)',
+        reset_data: 'مسح بيانات التجربة',
+        confirm_reset: 'تأكيد المسح النهائي؟',
+        err_amount_name: 'يرجى إدخال المبلغ والاسم بشكل صحيح.',
+        err_creditor: 'يرجى كتابة اسم الدائن.',
+        err_shortfall: 'النقد لا يكفي: اكتب اسم الدائن ليُسجّل الناقص ({short} دج) دينًا.',
+        err_pay_max: 'أدخل مبلغًا صحيحًا لا يتجاوز الباقي.',
+        err_cash_pay: 'النقد المتاح في الصندوق لا يكفي للتسديد.',
+        err_delete_pay_first: 'احذف عملية التسديد المرتبطة بهذا الدين أولًا.',
+        msg_saved: 'تم الحفظ وإرسال إشعار للطرف الآخر',
+        msg_names_saved: 'تم تحديث الأسماء بنجاح',
+        msg_exported: 'تم تنزيل النسخة الاحتياطية بنجاح',
+        msg_reset: 'تم مسح البيانات وبدء سجل جديد',
+        on_debt_badge: 'بالدين',
+        from_loan: 'سلفة من',
+        repay_prefix: 'تسديد:',
+        save_prefix: 'ادخار:'
+      },
+      fr: {
+        dir: 'ltr',
+        app_name: 'Qist',
+        app_subtitle: 'Budget familial et dépenses',
+        currency: 'DA',
+        active_user: 'Utilisateur actif',
+        nav_home: 'Accueil',
+        nav_debts: 'Dettes',
+        nav_goals: 'Objectifs',
+        nav_settings: 'Journal & Réglages',
+        wallet_cash: 'Espèces',
+        total_cash_balance: 'Solde espèces disponible',
+        monthly_income: 'Revenus du mois',
+        monthly_expenses: 'Dépenses du mois',
+        debt_repayments: 'Remboursements',
+        savings: 'Épargne',
+        spending_by_member: 'Répartition par personne',
+        no_expenses_month: 'Aucune dépense ce mois-ci',
+        sync_active: 'Synchro temps réel',
+        tab_expense: 'Dépense',
+        tab_income: 'Revenu',
+        tab_loan: 'Avance',
+        amount: 'Montant (DA)',
+        item_placeholder: 'Article (ex. : légumes, poivron, pain...)',
+        income_placeholder: 'Source (ex. : salaire, prime, freelance...)',
+        loan_placeholder: 'Nom du prêteur',
+        place_placeholder: 'Lieu d’achat (optionnel)',
+        spent_by: 'Payé par',
+        received_by: 'Reçu par',
+        date: 'Date',
+        payment_mode: 'Mode de paiement',
+        paid_cash_now: 'Payé en espèces',
+        buy_on_debt: 'À crédit (avant revenu)',
+        creditor_name: 'Nom du créancier',
+        is_monthly_salary: 'C’est le salaire mensuel',
+        save_and_notify: 'Enregistrer et notifier',
+        recent_tx: 'Dernières opérations',
+        no_tx: 'Aucune opération pour le moment.',
+        delete: 'Suppr.',
+        confirm_delete: 'Confirmer ?',
+        pre_payday_alert: 'Alerte : dettes avant revenu dues :',
+        settle_now: 'Régler',
+        notifications: 'Notifications du partenaire',
+        mark_read: 'Marquer comme lu',
+        debts_title: 'Dettes regroupées par créancier',
+        no_debts: 'Aucune dette enregistrée. Bravo !',
+        current_debt: 'Actuel (avant revenu)',
+        past_debt: 'Ancien (à terme)',
+        due_date: 'Échéance',
+        settle_full: 'Tout régler',
+        partial_pay_placeholder: 'Montant partiel',
+        pay_btn: 'Payer',
+        move_to_past: 'Transférer l’actuel vers l’ancien',
+        add_old_debt: 'Ajouter une ancienne dette',
+        save_debt: 'Enregistrer la dette',
+        goals_title: 'Objectifs d’épargne (100% gratuit)',
+        no_goals: 'Aucun objectif. Ajoutez le premier !',
+        saved_of: 'épargnés sur',
+        add_to_goal: 'Ajouter',
+        add_btn: 'Ajouter',
+        creditor_if_short: 'Créancier si espèces insuffisantes',
+        new_goal: 'Nouvel objectif',
+        goal_name: 'Nom de l’objectif',
+        target_amount: 'Montant cible',
+        save_goal: 'Enregistrer l’objectif',
+        change_log: 'Journal des modifications',
+        empty_log: 'Journal vide.',
+        partner_names: 'Noms des partenaires',
+        husband_name: 'Nom du mari',
+        wife_name: 'Nom de la femme',
+        save_names: 'Enregistrer',
+        data_settings: 'Données & Apparence',
+        language: 'Langue',
+        dark_mode: 'Mode sombre',
+        light_mode: 'Mode clair',
+        export_json: 'Exporter sauvegarde (JSON)',
+        reset_data: 'Réinitialiser la démo',
+        confirm_reset: 'Confirmer la suppression ?',
+        err_amount_name: 'Veuillez saisir un montant et un libellé valides.',
+        err_creditor: 'Veuillez indiquer le nom du créancier.',
+        err_shortfall: 'Espèces insuffisantes : indiquez un créancier pour le manque ({short} DA).',
+        err_pay_max: 'Montant invalide ou supérieur au solde restant.',
+        err_cash_pay: 'Solde espèces insuffisant pour rembourser.',
+        err_delete_pay_first: 'Supprimez d’abord le remboursement associé.',
+        msg_saved: 'Enregistré et partenaire notifié',
+        msg_names_saved: 'Noms mis à jour',
+        msg_exported: 'Sauvegarde JSON téléchargée',
+        msg_reset: 'Données réinitialisées',
+        on_debt_badge: 'À crédit',
+        from_loan: 'Avance de',
+        repay_prefix: 'Paiement :',
+        save_prefix: 'Épargne :'
+      },
+      en: {
+        dir: 'ltr',
+        app_name: 'Qist',
+        app_subtitle: 'Family Budget & Expenses',
+        currency: 'DZD',
+        active_user: 'Active user',
+        nav_home: 'Home',
+        nav_debts: 'Debts',
+        nav_goals: 'Goals',
+        nav_settings: 'Log & Settings',
+        wallet_cash: 'Cash',
+        total_cash_balance: 'Available Cash Balance',
+        monthly_income: 'Monthly Income',
+        monthly_expenses: 'Monthly Expenses',
+        debt_repayments: 'Debt Repaid',
+        savings: 'Savings',
+        spending_by_member: 'Spending Share by Partner',
+        no_expenses_month: 'No expenses recorded this month',
+        sync_active: 'Real-time sync',
+        tab_expense: 'Expense',
+        tab_income: 'Income',
+        tab_loan: 'Advance',
+        amount: 'Amount (DZD)',
+        item_placeholder: 'Item (e.g., vegetables, pepper, bread...)',
+        income_placeholder: 'Source (e.g., salary, bonus, freelance...)',
+        loan_placeholder: 'Lender name',
+        place_placeholder: 'Place (optional)',
+        spent_by: 'Spent by',
+        received_by: 'Received by',
+        date: 'Date',
+        payment_mode: 'Payment Mode',
+        paid_cash_now: 'Paid in Cash Now',
+        buy_on_debt: 'On Credit (Pre-Payday)',
+        creditor_name: 'Creditor Name',
+        is_monthly_salary: 'This is the monthly salary',
+        save_and_notify: 'Save & Notify Partner',
+        recent_tx: 'Recent Transactions',
+        no_tx: 'No transactions yet.',
+        delete: 'Delete',
+        confirm_delete: 'Confirm?',
+        pre_payday_alert: 'Alert: pre-payday debts due:',
+        settle_now: 'Settle Now',
+        notifications: 'Partner Notifications',
+        mark_read: 'Mark as Read',
+        debts_title: 'Debts Grouped by Creditor',
+        no_debts: 'No unpaid debts. Great job!',
+        current_debt: 'Current (Pre-payday)',
+        past_debt: 'Past (Term)',
+        due_date: 'Due date',
+        settle_full: 'Settle Full',
+        partial_pay_placeholder: 'Partial amount',
+        pay_btn: 'Pay',
+        move_to_past: 'Move current debts to past',
+        add_old_debt: 'Add Past Debt',
+        save_debt: 'Save Debt',
+        goals_title: 'Savings Goals (100% Free)',
+        no_goals: 'No goals yet. Add your first one!',
+        saved_of: 'saved of',
+        add_to_goal: 'Add amount',
+        add_btn: 'Add',
+        creditor_if_short: 'Creditor if cash is short',
+        new_goal: 'New Savings Goal',
+        goal_name: 'Goal name',
+        target_amount: 'Target amount',
+        save_goal: 'Save Goal',
+        change_log: 'Family Activity Log',
+        empty_log: 'Log is empty.',
+        partner_names: 'Partner Names',
+        husband_name: 'Husband name',
+        wife_name: 'Wife name',
+        save_names: 'Save Names',
+        data_settings: 'Data & Theme',
+        language: 'Language',
+        dark_mode: 'Dark Mode',
+        light_mode: 'Light Mode',
+        export_json: 'Export Backup (JSON)',
+        reset_data: 'Reset Demo Data',
+        confirm_reset: 'Confirm Reset?',
+        err_amount_name: 'Please enter a valid amount and label.',
+        err_creditor: 'Please enter the creditor name.',
+        err_shortfall: 'Not enough cash: enter creditor name for shortfall ({short} DZD).',
+        err_pay_max: 'Enter a valid amount not exceeding remaining balance.',
+        err_cash_pay: 'Available cash is insufficient for repayment.',
+        err_delete_pay_first: 'Delete the associated repayment first.',
+        msg_saved: 'Saved & partner notified',
+        msg_names_saved: 'Partner names updated',
+        msg_exported: 'JSON backup downloaded',
+        msg_reset: 'Demo data reset',
+        on_debt_badge: 'Credit',
+        from_loan: 'Advance from',
+        repay_prefix: 'Repay:',
+        save_prefix: 'Save:'
+      }
+    };
+
+    /* =====================================================================
+       2. STATE & PERSISTENCE
+       ===================================================================== */
+    const STORAGE_KEY = 'qist-family-app-v3';
+    const freshState = () => ({
+      tx: [],
+      debts: [],
+      goals: [],
+      shop: [],
+      log: [],
+      notes: [],
+      names: { h: 'الزوج', w: 'الزوجة' },
+      lang: 'ar',
+      theme: window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+      sal: null,
+      id: 1
+    });
+
+    let S = freshState();
+    let me = 'h';          // 'h' (Husband) or 'w' (Wife)
+    let tab = 'home';      // 'home' | 'debts' | 'goals' | 'settings'
+    let kind = 'exp';      // 'exp' | 'inc' | 'loan'
+    let pm = 'cash';       // 'cash' | 'debt'
+    let arm = null;        // Two-click delete/reset confirmation ID
+
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      if (saved && Array.isArray(saved.tx)) {
+        S = { ...freshState(), ...saved, names: { ...freshState().names, ...(saved.names || {}) } };
+      }
+    } catch (e) { console.warn('State load error:', e); }
+
+    let save = () => {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(S)); }
+      catch (e) { console.warn('State save error:', e); }
+    };
+
+    const t = (key, vars = {}) => {
+      let str = (I18N[S.lang] && I18N[S.lang][key]) || I18N.ar[key] || key;
+      Object.entries(vars).forEach(([k, v]) => { str = str.replace(`{${k}}`, v); });
+      return str;
+    };
+
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const fmt = n => `<span class="bdi-num">${Number(n).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span> ${t('currency')}`;
+    const today = () => new Date().toLocaleDateString('en-CA');
+    const sum = arr => arr.reduce((s, x) => s + Number(x.amt || 0), 0);
+    const left = d => Math.max(0, Math.round((Number(d.amt) - Number(d.paid)) * 100) / 100);
+
+    // Arabic normalization for grouping creditor names accurately
+    const norm = s => String(s || '')
+      .toLowerCase()
+      .replace(/[\s\u064B-\u0652ـ]/g, '')
+      .replace(/[أإآ]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/ى/g, 'ي');
+
+    const cash = () => Math.round(100 * S.tx.reduce((s, tx) => {
+      if (tx.t === 'inc' || tx.t === 'loan') return s + Number(tx.amt);
+      return s + (Number(tx.credit || 0) - Number(tx.amt));
+    }, 0)) / 100;
+
+    const groups = () => {
+      const g = {};
+      S.debts.filter(d => left(d) > 0).forEach(d => {
+        const k = norm(d.name);
+        if (!g[k]) g[k] = [];
+        g[k].push(d);
+      });
+      return Object.values(g);
+    };
+
+    const addLog = (text) => {
+      const timestamp = new Date().toLocaleString(S.lang === 'ar' ? 'ar-DZ' : S.lang === 'fr' ? 'fr-FR' : 'en-GB', {
+        day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
+      });
+      const actor = S.names[me];
+      S.log.unshift({ text: `${actor}: ${text}`, time: timestamp, by: me });
+      S.notes.unshift({ id: S.id++, to: me === 'h' ? 'w' : 'h', text: `${actor}: ${text}`, time: timestamp });
+    };
+
+    function showToast(message, isError = false) {
+      const root = document.getElementById('toast-root');
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto animate-slide px-4 py-3 rounded-2xl shadow-lg border text-sm font-medium flex items-center gap-2 ${
+        isError
+          ? 'bg-red-50 dark:bg-red-950/90 border-red-200 dark:border-red-800 text-red-700 dark:text-red-200'
+          : 'bg-emeraldQist-700 border-emeraldQist-600 text-white'
+      }`;
+      el.innerHTML = `<span>${isError ? '⚠️' : '✅'}</span><span class="flex-1">${esc(message)}</span>`;
+      root.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.25s'; setTimeout(() => el.remove(), 260); }, 3200);
+    }
+
+    /* =====================================================================
+       3. CORE BUSINESS LOGIC (Spend & Repay)
+       ===================================================================== */
+    function spendTx(txObj, creditor, forceDebt) {
+      const avail = Math.max(0, cash());
+      const short = forceDebt ? txObj.amt : Math.max(0, txObj.amt - avail);
+      if (short > 0) {
+        if (!creditor) {
+          showToast(forceDebt ? t('err_creditor') : t('err_shortfall', { short: short.toLocaleString('fr-FR') }), true);
+          return false;
+        }
+        txObj.credit = short;
+        txObj.debt = S.id++;
+        S.debts.push({ id: txObj.debt, name: creditor, amt: short, paid: 0, pre: true, createdAt: today() });
+      }
+      S.tx.push(txObj);
+      return true;
+    }
+
+    function repayCreditor(groupId, amount) {
+      const g = groups().find(a => a.some(d => d.id == groupId));
+      if (!g) return;
+      const sorted = [...g].sort((a, b) => (a.pre ? 1 : 0) - (b.pre ? 1 : 0)); // Oldest (past) debts first
+      const totalLeft = sorted.reduce((s, d) => s + left(d), 0);
+      if (!(amount > 0) || amount > totalLeft) return showToast(t('err_pay_max'), true);
+      if (amount > cash()) return showToast(t('err_cash_pay'), true);
+
+      let rem = amount;
+      const parts = [];
+      for (const d of sorted) {
+        const p = Math.min(rem, left(d));
+        if (p > 0) { d.paid += p; rem -= p; parts.push([d.id, p]); }
+      }
+      S.tx.push({ id: S.id++, t: 'pay', amt: amount, note: `${t('repay_prefix')} ${g[0].name}`, who: me, by: me, date: today(), parts });
+      addLog(`${t('repay_prefix')} ${g[0].name} (${amount.toLocaleString('fr-FR')} ${t('currency')})`);
+      showToast(t('msg_saved'));
+      save(); render();
+    }
+
+    /* =====================================================================
+       4. INLINE SVG LOGO (Geometric 'Q' / 'ق' Scale)
+       ===================================================================== */
+    const logoSVG = `
+      <svg class="w-9 h-9 shrink-0" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect width="40" height="40" rx="12" fill="#5A6170"/>
+        <circle cx="20" cy="19" r="9.5" stroke="#ffffff" stroke-width="2.6"/>
+        <path d="M10.5 19H29.5" stroke="#b0dfcd" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M24 24.5L29 29.5" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round"/>
+        <circle cx="20" cy="19" r="2.2" fill="#b0dfcd"/>
+      </svg>
+    `;
+
+    /* =====================================================================
+       5. VIEWS RENDERING
+       ===================================================================== */
+    function applyThemeAndDir() {
+      document.documentElement.lang = S.lang;
+      document.documentElement.dir = I18N[S.lang].dir;
+      document.title = `${t('app_name')} — ${t('app_subtitle')}`;
+      if (S.theme === 'dark') document.documentElement.classList.add('dark');
+      else document.documentElement.classList.remove('dark');
+    }
+
+    let daysShown = 7;
+    const dayState = {};
+    document.addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.txday; if (k) dayState[k] = e.target.open; }, true);
+    const LOC = { ar: 'ar-u-nu-latn', fr: 'fr-FR', en: 'en-GB' }, SPENT = { ar: 'المصاريف', fr: 'Dépenses', en: 'Spent' }, MORE = { ar: 'عرض أيام أقدم', fr: 'Jours précédents', en: 'Older days' };
+    const dayLabel = d => new Date(d + 'T12:00:00').toLocaleDateString(LOC[S.lang] || LOC.ar, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    function txByDay() {
+      const m = {}; S.tx.forEach(x => (m[x.date] = m[x.date] || []).push(x));
+      return Object.keys(m).sort().reverse().slice(0, daysShown).map(date => ({ date, list: m[date].sort((a, b) => b.id - a.id), spent: m[date].filter(x => x.t === 'exp').reduce((s, x) => s + x.amt, 0) }));
+    }
+    const moreDays = () => new Set(S.tx.map(x => x.date)).size > daysShown ? `<button data-do="more-days" class="w-full mt-3 py-2 rounded-xl border border-gray-200 dark:border-[#262C3A] text-xs font-semibold">${MORE[S.lang] || MORE.ar}</button>` : '';
+    document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-do="more-days"]')) { daysShown += 7; render(); } });
+    function renderHome() {
+      const m = today().slice(0, 7);
+      const mt = S.tx.filter(x => x.date && x.date.startsWith(m));
+      const ex = mt.filter(x => x.t === 'exp');
+      const inc = mt.filter(x => x.t === 'inc');
+      const paid = sum(mt.filter(x => x.t === 'pay'));
+      const saved = sum(mt.filter(x => x.t === 'save'));
+      const curCash = cash();
+
+      const hExp = sum(ex.filter(x => x.who === 'h'));
+      const wExp = sum(ex.filter(x => x.who === 'w'));
+      const totExp = hExp + wExp;
+      const hPct = totExp > 0 ? Math.round((hExp / totExp) * 100) : 0;
+      const wPct = totExp > 0 ? 100 - hPct : 0;
+
+      const preDebts = S.debts.filter(d => d.pre && left(d) > 0);
+      const preTotal = preDebts.reduce((s, d) => s + left(d), 0);
+      const hasIncome = S.tx.some(x => x.t === 'inc');
+
+      const suggestions = [...new Set(S.tx.filter(x => x.t === kind).map(x => x.note))]
+        .map(v => `<option value="${esc(v)}">`).join('');
+
+      return `
+        ${preTotal > 0 && hasIncome ? `
+          <button data-tab="debts" class="w-full text-start mb-3 bg-red-600 hover:bg-red-700 text-white rounded-2xl p-3.5 shadow-sm flex items-center justify-between transition">
+            <div class="flex items-center gap-2.5 text-sm font-semibold">
+              <span class="text-lg">🔔</span>
+              <span>${t('pre_payday_alert')} ${fmt(preTotal)}</span>
+            </div>
+            <span class="bg-white/20 px-2.5 py-1 rounded-xl text-xs font-semibold shrink-0">${t('settle_now')}</span>
+          </button>
+        ` : ''}
+
+        <!-- Single Cash Wallet Card -->
+        <div class="bg-gradient-to-br from-emeraldQist-700 to-emeraldQist-900 text-white rounded-[28px] p-5 shadow-[0_14px_30px_-10px_rgba(47,54,67,0.35)] mb-5 relative overflow-hidden">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-xs font-medium text-emeraldQist-100 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-emerald-300 animate-pulse"></span>
+              ${t('total_cash_balance')} (${t('wallet_cash')})
+            </span>
+            <span class="text-[11px] bg-white/15 px-2.5 py-0.5 rounded-full">${t('sync_active')}</span>
+          </div>
+          <div class="text-3xl font-bold tracking-tight my-1 ${curCash < 0 ? 'text-red-200' : 'text-white'}">
+            ${fmt(curCash)}
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5 mt-4 pt-3 border-t border-white/15 text-xs">
+            <div class="bg-white/10 rounded-xl p-2.5">
+              <div class="text-emeraldQist-100">${t('monthly_income')}</div>
+              <div class="text-sm font-bold mt-0.5">${fmt(sum(inc))}</div>
+            </div>
+            <div class="bg-white/10 rounded-xl p-2.5">
+              <div class="text-emeraldQist-100">${t('monthly_expenses')}</div>
+              <div class="text-sm font-bold mt-0.5">${fmt(totExp)}</div>
+            </div>
+            <div class="bg-white/10 rounded-xl p-2.5">
+              <div class="text-emeraldQist-100">${t('debt_repayments')}</div>
+              <div class="text-sm font-bold mt-0.5">${fmt(paid)}</div>
+            </div>
+            <div class="bg-white/10 rounded-xl p-2.5">
+              <div class="text-emeraldQist-100">${t('savings')}</div>
+              <div class="text-sm font-bold mt-0.5">${fmt(saved)}</div>
+            </div>
+          </div>
+
+          ${totExp > sum(inc) && S.lang === 'ar' ? (() => {
+            const before = S.tx.filter(x => x.date < m).reduce((a, x) => a + (x.t === 'inc' || x.t === 'loan' ? x.amt : Number(x.credit || 0) - x.amt), 0);
+            return `<div class="mt-3 text-[11px] bg-white/10 rounded-xl p-2.5 leading-5">المصاريف أكبر من دخل الشهر. الرصيد يشمل أيضاً:<br>رصيد الأشهر السابقة: ${fmt(before)}<br>سلف هذا الشهر: ${fmt(sum(mt.filter(x => x.t === 'loan')))}<br>ومنها مشتريات بالدين لم تخرج من النقد: ${fmt(ex.reduce((a, x) => a + Number(x.credit || 0), 0))}</div>`;
+          })() : ''}
+
+          <!-- Partner Spending Share -->
+          <div class="mt-4 pt-3 border-t border-white/15">
+            <div class="flex justify-between text-[11px] text-emeraldQist-100 mb-1.5">
+              <span>${t('spending_by_member')}</span>
+              <span>${totExp > 0 ? `${S.names.h} ${hPct}% · ${S.names.w} ${wPct}%` : t('no_expenses_month')}</span>
+            </div>
+            <div class="w-full h-2.5 bg-white/15 rounded-full overflow-hidden flex">
+              <div style="width:${hPct}%" class="bg-emerald-300 transition-all duration-300"></div>
+              <div style="width:${wPct}%" class="bg-amber-300 transition-all duration-300"></div>
+            </div>
+            <div class="flex justify-between text-[11px] mt-1.5 text-emeraldQist-50 font-medium">
+              <span><span class="inline-block w-2 h-2 rounded-full bg-emerald-300 me-1"></span>${esc(S.names.h)}: ${fmt(hExp)}</span>
+              <span><span class="inline-block w-2 h-2 rounded-full bg-amber-300 me-1"></span>${esc(S.names.w)}: ${fmt(wExp)}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Add Transaction Card -->
+        <div class="bg-white dark:bg-[#181C25] border border-gray-200/80 dark:border-[#262C3A] rounded-3xl p-4 shadow-sm mb-4">
+          <div class="grid grid-cols-3 gap-1.5 bg-gray-100 dark:bg-[#0F1218] p-1 rounded-2xl mb-3">
+            ${[['exp', t('tab_expense')], ['inc', t('tab_income')], ['loan', t('tab_loan')]].map(([k, label]) => `
+              <button data-k="${k}" class="py-2 rounded-xl text-sm font-semibold transition ${
+                kind === k
+                  ? 'bg-emeraldQist-700 text-white shadow-sm'
+                  : 'text-gray-600 dark:text-gray-300 hover:bg-white/60 dark:hover:bg-white/5'
+              }">${label}</button>
+            `).join('')}
+          </div>
+
+          <div class="space-y-2.5">
+            <input id="inp-amt" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="${t('amount')}"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-[#262C3A] bg-gray-50 dark:bg-[#111916] focus:outline-none focus:ring-2 focus:ring-emeraldQist-500 text-sm font-semibold">
+
+            <input id="inp-note" type="text" list="dl-items"
+              placeholder="${kind === 'loan' ? t('loan_placeholder') : kind === 'inc' ? t('income_placeholder') : t('item_placeholder')}"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-[#262C3A] bg-gray-50 dark:bg-[#111916] focus:outline-none focus:ring-2 focus:ring-emeraldQist-500 text-sm">
+            <datalist id="dl-items">${suggestions}</datalist>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] text-gray-500 dark:text-gray-400 mb-1">${kind === 'exp' ? t('spent_by') : t('received_by')}</label>
+                <select id="inp-who" class="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-[#262C3A] bg-gray-50 dark:bg-[#111916] text-sm">
+                  <option value="h" ${me === 'h' ? 'selected' : ''}>${esc(S.names.h)}</option>
+                  <option value="w" ${me === 'w' ? 'selected' : ''}>${esc(S.names.w)}</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] text-gray-500 dark:text-gray-400 mb-1">${t('date')}</label>
+                <input id="inp-date" type="date" dir="ltr" lang="fr" value="${today()}"
+                  class="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-[#262C3A] bg-gray-50 dark:bg-[#111916] text-sm">
+              </div>
+            </div>
+
+            ${kind === 'inc' ? `
+              <label class="flex items-center gap-2 text-sm py-1 cursor-pointer select-none">
+                <input id="inp-sal" type="checkbox" class="w-4 h-4 accent-emeraldQist-700 rounded">
+                <span>${t('is_monthly_salary')}</span>
+              </label>
+            ` : ''}
+
+            ${kind === 'exp' ? `
+              <input id="inp-place" type="text" placeholder="${t('place_placeholder')}"
+                class="w-full px-3.5 py-2 rounded-xl border border-gray-200 dark:border-[#262C3A] bg-gray-50 dark:bg-[#111916] text-sm">
+
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" data-pm="cash" class="py-2 rounded-xl text-xs font-semibold border transition ${
+                  pm === 'cash'
+                    ? 'bg-emeraldQist-50 dark:bg-emeraldQist-900/40 border-emeraldQist-600 text-emeraldQist-800 dark:text-emeraldQist-200'
+                    : 'border-gray-200 dark:border-[#262C3A] text-gray-500 dark:text-gray-400'
+                }">💵 ${t('paid_cash_now')}</button>
+                <button type="button" data-pm="debt" class="py-2 rounded-xl text-xs font-semibold border transition ${
+                  pm === 'debt'
+                    ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-500 text-amber-800 dark:text-amber-200'
+                    : 'border-gray-200 dark:border-[#262C3A] text-gray-500 dark:text-gray-400'
+                }">📝 ${t('buy_on_debt')}</button>
+              </div>
+
+              ${pm === 'debt' ? `
+                <input id="inp-cred" type="text" placeholder="${t('creditor_name')}"
+                  class="animate-slide w-full px-3.5 py-2.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50/50 dark:bg-amber-950/20 focus:outline-none focus:ring-2 focus:ring-amber-500 text-sm">
+              ` : ''}
+            ` : ''}
+
+            <button data-do="add-tx" class="w-full py-3 rounded-2xl bg-emeraldQist-700 hover:bg-emeraldQist-800 text-white font-semibold text-sm shadow-sm transition active:scale-[0.99]">
+              ${t('save_and_notify')}
+            </button>
+          </div>
+        </div>
+
+        <!-- Recent Transactions List -->
+        <div class="bg-white dark:bg-[#181C25] border border-gray-200/80 dark:border-[#262C3A] rounded-3xl p-4 shadow-sm">
+          <h2 class="font-bold text-sm mb-3">${t('recent_tx')}</h2>
+          <div class="divide-y divide-gray-100 dark:divide-[#24332d]">
+            ${txByDay().map((day, i) => `<details data-txday="${day.date}" ${(dayState[day.date] ?? i === 0) ? 'open' : ''}><summary class="cursor-pointer py-3 text-xs font-bold text-emeraldQist-700 dark:text-emerald-400">${dayLabel(day.date)}${day.spent ? ' — ' + fmt(day.spent) : ''}</summary>` + day.list.map(tx => {
+              const isPos = tx.t === 'inc' || tx.t === 'loan';
+              return `
+                <div class="py-2.5 flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="font-semibold text-sm truncate flex items-center gap-1.5">
+                      <span>${esc(tx.note)}</span>
+                      ${tx.credit ? `<span class="text-[10px] bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 px-1.5 py-0.5 rounded-md">${t('on_debt_badge')}</span>` : ''}
+                    </div>
+                    <div class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
+                      ${esc(S.names[tx.who] || tx.who)}${tx.place ? ` · ${esc(tx.place)}` : ''}
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <span class="font-bold text-sm ${isPos ? 'text-emeraldQist-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}">
+                      ${isPos ? '+' : '−'}${fmt(tx.amt)}
+                    </span>
+                    <button data-edit="${tx.id}" ${me === 'h' || tx.by === me ? '' : 'hidden'} class="text-[11px] px-2 py-1 rounded-lg border border-gray-200 dark:border-[#262C3A] text-gray-500">✎</button>
+                    <button data-del="${tx.id}" ${me === 'h' || tx.by === me ? '' : 'hidden'} class="text-[11px] px-2 py-1 rounded-lg border ${
+                      arm === tx.id
+                        ? 'bg-red-600 border-red-600 text-white'
+                        : 'border-gray-200 dark:border-[#262C3A] text-gray-500 hover:text-red-600'
+                    }">${arm === tx.id ? t('confirm_delete') : t('delete')}</button>
+                  </div>
+                </div>
+              `;
+            }).join('') + '</details>').join('') || `<div class=\"text-center py-6 text-sm text-gray-400\">${t('no_tx')}</div>`}${moreDays()}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDebts() {
+      const grouped = groups();
+      const hasPre = S.debts.some(d => d.pre && left(d) > 0);
+      return `
+        <div class="bg-white dark:bg-[#181C25] border border-gray-200/80 dark:border-[#262C3A] rounded-3xl p-4 shadow-sm mb-4">
+          <h2 class="font-bold text-sm mb-3">${t('debts_title')}</h2>
+          <div class="space-y-3">
+            ${grouped.map(g => {
+              const id = g[0].id;
+              const tot = arr => arr.reduce((s, d) => s + left(d), 0);
+              const totalDue = tot(g);
+              const preDue = tot(g.filter(d => d.pre));
+              const pastDue = tot(g.filter(d => !d.pre));
+              const due = g.map(d => d.due).filter(Boolean).sort()[0];
+              const isOverdue = due && due < today();
+              return `
+                <div class="border border-gray-200 dark:border-[#262C3A] rounded-2xl p-3.5 bg-gray-50/70 dark:bg-[#111916]">
+                  <div class="flex items-start justify-between gap-2 mb-1.5">
+                    <div>
+                      <div class="font-bold text-sm">${esc(g[0].name)}</div>
+                      <div class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">
+                        ${t('current_debt')}: ${fmt(preDue)} · ${t('past_debt')}: ${fmt(pastDue)}
+                      </div>
+                    </div>
+                    <div class="text-sm font-bold text-red-600 dark:text-red-400">${fmt(totalDue)}</div>
+                  </div>
+                  ${due ? `<div class="text-[11px] font-medium mb-2 ${isOverdue ? 'text-red-600 dark:text-red-400' : 'text-emeraldQist-700 dark:text-emerald-400'}">📅 ${t('due_date')}: ${due}</div>` : ''}
+
+                  <div class="grid grid-cols-2 gap-2 mt-2">
+                    <input id="pay-${id}" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="${t('partial_pay_placeholder')}"
+                      class="col-span-2 w-full min-w-0 px-3 py-2 rounded-xl border border-gray-200 dark:border-[#262C3A] bg-white dark:bg-[#181C25] text-xs">
+                    <button data-part="${id}" class="px-3.5 py-2 rounded-xl bg-gray-800 dark:bg-gray-200 text-white dark:text-gray-900 text-xs font-semibold">
+                      ${t('pay_btn')}
+                    </button>
+                    <button data-full="${id}" data-amt="${totalDue}" class="px-3 py-2 rounded-xl bg-emeraldQist-700 hover:bg-emeraldQist-800 text-white text-xs font-semibold shrink-0">
+                      ✓ ${t('settle_full')}
+                    </button>
+                  </div>
+                </div>
+              `;
+            }).join('') || `<div class="text-center py-6 text-sm text-gray-400">${t('no_debts')}</div>`}
+          </div>
+          ${hasPre ? `
+            <button data-do="move-past" class="mt-3 w-full py-2.5 rounded-2xl border border-gray-300 dark:border-[#262C3A] text-xs font-semibold hover:bg-gray-100 dark:hover:bg-white/5">
+              ${t('move_to_past')}
+            </button>
+          ` : ''}
+        </div>
+
+        <div class="bg-white dark:bg-[#181C25] border border-gray-200/80 dark:border-[#262C3A] rounded-3xl p-4 shadow-sm">
+          <h2 class="font-bold text-sm mb-3">${t('add_old_debt')}</h2>
+          <div class="space-y-2.5">
+            <input id="d-name" type="text" placeholder="${t('creditor_name')}"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-[#262C3A] bg-gray-50 dark:bg-[#111916] text-sm">
+            <input id="d-amt" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="${t('amount')}"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-[#262C3A] bg-gray-50 dark:bg-[#111916] text-sm">
+            <div>
+              <label class="block text-[11px] text-gray-500 dark:text-gray-400 mb-1">${t('due_date')}</label>
+              <input id="d-due" type="date" dir="ltr" lang="fr"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-[#262C3A] bg-gray-50 dark:bg-[#111916] text-sm">
+            </div>
+            <button data-do="add-debt" class="w-full py-2.5 rounded-2xl bg-emeraldQist-700 hover:bg-emeraldQist-800 text-white font-semibold text-sm">
+              ${t('save_debt')}
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderGoals() {
+      return `
+        <div class="bg-white dark:bg-[#181C25] border border-gray-200/80 dark:border-[#262C3A] rounded-3xl p-4 shadow-sm mb-4">
+          <h2 class="font-bold text-sm mb-3">${t('goals_title')}</h2>
+          <div class="space-y-3">
+            ${S.goals.map(g => {
+              const pct = g.amt > 0 ? Math.min(100, Math.round((g.got / g.amt) * 100)) : 0;
+              return `
+                <div class="border border-gray-200 dark:border-[#262C3A] rounded-2xl p-3.5 bg-gray-50/70 dark:bg-[#111916]">
+                  <div class="flex justify-between items-center mb-1">
+                    <span class="font-bold text-sm">${esc(g.name)}</span>
+                    <span class="text-xs font-bold text-emeraldQist-700 dark:text-emerald-400">${pct}%</span>
+                  </div>
+                  <div class="text-xs text-gray-500 dark:text-gray-400 mb-2">
+                    ${fmt(g.got)} ${t('saved_of')} ${fmt(g.amt)}
+                  </div>
+                  <div class="w-full h-2.5 bg-gray-200 dark:bg-[#24332d] rounded-full overflow-hidden mb-3">
+                    <div style="width:${pct}%" class="h-full bg-emeraldQist-600 rounded-full transition-all duration-300"></div>
+                  </div>
+                  <div class="flex gap-2 mb-2">
+                    <input id="g-amt-${g.id}" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="${t('add_to_goal')}"
+                      class="flex-1 px-3 py-2 rounded-xl border border-gray-200 dark:border-[#262C3A] bg-white dark:bg-[#181C25] text-xs">
+                    <button data-goal="${g.id}" class="px-4 py-2 rounded-xl bg-emeraldQist-700 text-white text-xs font-semibold">${t('add_btn')}</button>
+                  </div>
+                  <input id="g-cred-${g.id}" type="text" placeholder="${t('creditor_if_short')}"
+                    class="w-full px-3 py-1.5 rounded-xl border border-gray-200 dark:border-[#262C3A] bg-white dark:bg-[#181C25] text-[11px]">
+                </div>
+              `;
+            }).join('') || `<div class="text-center py-6 text-sm text-gray-400">${t('no_goals')}</div>`}
+          </div>
+        </div>
+
+        <div class="bg-white dark:bg-[#181C25] border border-gray-200/80 dark:border-[#262C3A] rounded-3xl p-4 shadow-sm">
+          <h2 class="font-bold text-sm mb-3">${t('new_goal')}</h2>
+          <div class="space-y-2.5">
+            <input id="new-g-name" type="text" placeholder="${t('goal_name')}"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-[#262C3A] bg-gray-50 dark:bg-[#111916] text-sm">
+            <input id="new-g-amt" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="${t('target_amount')}"
+              class="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 dark:border-[#262C3A] bg-gray-50 dark:bg-[#111916] text-sm">
+            <button data-do="add-goal" class="w-full py-2.5 rounded-2xl bg-emeraldQist-700 hover:bg-emeraldQist-800 text-white font-semibold text-sm">
+              ${t('save_goal')}
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSettings() {
+      return `
+        <!-- Partner Names -->
+        <div class="bg-white dark:bg-[#181C25] border border-gray-200/80 dark:border-[#262C3A] rounded-3xl p-4 shadow-sm mb-4">
+          <h2 class="font-bold text-sm mb-3">${t('partner_names')}</h2>
+          <div class="grid grid-cols-2 gap-2.5 mb-3">
+            <div>
+              <label class="block text-[11px] text-gray-500 mb-1">${t('husband_name')}</label>
+              <input id="name-h" type="text" value="${esc(S.names.h)}"
+                class="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-[#262C3A] bg-gray-50 dark:bg-[#111916] text-sm">
+            </div>
+            <div>
+              <label class="block text-[11px] text-gray-500 mb-1">${t('wife_name')}</label>
+              <input id="name-w" type="text" value="${esc(S.names.w)}"
+                class="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-[#262C3A] bg-gray-50 dark:bg-[#111916] text-sm">
+            </div>
+          </div>
+          <button data-do="save-names" class="w-full py-2.5 rounded-2xl bg-emeraldQist-700 text-white text-sm font-semibold">${t('save_names')}</button>
+        </div>
+
+        <!-- Language & Theme & Backup -->
+        <div class="bg-white dark:bg-[#181C25] border border-gray-200/80 dark:border-[#262C3A] rounded-3xl p-4 shadow-sm mb-4 space-y-3">
+          <h2 class="font-bold text-sm">${t('data_settings')}</h2>
+          <div class="flex items-center justify-between">
+            <span class="text-sm">${t('language')}</span>
+            <div class="flex gap-1 bg-gray-100 dark:bg-[#0F1218] p-1 rounded-xl">
+              ${[['ar', 'العربية'], ['fr', 'FR'], ['en', 'EN']].map(([code, lbl]) => `
+                <button data-lang="${code}" class="px-2.5 py-1 rounded-lg text-xs font-semibold ${
+                  S.lang === code ? 'bg-emeraldQist-700 text-white' : 'text-gray-600 dark:text-gray-300'
+                }">${lbl}</button>
+              `).join('')}
+            </div>
+          </div>
+          <button data-do="toggle-theme" class="w-full py-2.5 rounded-2xl border border-gray-200 dark:border-[#262C3A] text-sm font-semibold hover:bg-gray-50 dark:hover:bg-white/5">
+            ${S.theme === 'dark' ? '☀️ ' + t('light_mode') : '🌙 ' + t('dark_mode')}
+          </button>
+          <input id="import-file" type="file" accept=".json,application/json" hidden>
+          <button data-do="import-json" class="w-full py-2.5 rounded-2xl border border-gray-300 dark:border-[#262C3A] text-sm font-semibold">📤 ${t('import_json')}</button>
+          <button data-do="export-json" class="w-full py-2.5 rounded-2xl border border-emeraldQist-600 text-emeraldQist-700 dark:text-emerald-400 text-sm font-semibold hover:bg-emeraldQist-50 dark:hover:bg-emeraldQist-900/20">
+            📥 ${t('export_json')}
+          </button>
+          <button data-do="reset" class="w-full py-2.5 rounded-2xl border text-sm font-semibold ${
+            arm === 'reset'
+              ? 'bg-red-600 border-red-600 text-white'
+              : 'border-red-300 dark:border-red-900 text-red-600 dark:text-red-400'
+          }">${arm === 'reset' ? t('confirm_reset') : t('reset_data')}</button>
+        </div>
+
+        <!-- Activity Log -->
+        <div class="bg-white dark:bg-[#181C25] border border-gray-200/80 dark:border-[#262C3A] rounded-3xl p-4 shadow-sm">
+          <h2 class="font-bold text-sm mb-3">${t('change_log')}</h2>
+          <div class="space-y-2 max-h-60 overflow-y-auto">
+            ${S.log.map(item => `
+              <div class="text-xs border-b border-gray-100 dark:border-[#24332d] pb-2">
+                <div class="font-medium">${esc(item.text)}</div>
+                <div class="text-[10px] text-gray-400 mt-0.5">${esc(item.time)}</div>
+              </div>
+            `).join('') || `<div class="text-xs text-gray-400">${t('empty_log')}</div>`}
+          </div>
+        </div>
+      `;
+    }
+
+    function render() {
+      applyThemeAndDir();
+      const myNotes = S.notes.filter(n => n.to === me);
+      const app = document.getElementById('app');
+
+      const mm = S.tx.filter(x => x.date && x.date.startsWith(today().slice(0, 7)));
+      const mi = sum(mm.filter(x => x.t === 'inc')), me_ = sum(mm.filter(x => x.t === 'exp'));
+      const over = mi > 0 ? Math.min(1, Math.max(0, (me_ / mi - 0.8) / 0.2)) : 0;
+      document.documentElement.style.setProperty('--over', Math.round(over * 100) + '%');
+      document.documentElement.classList.toggle('over', over > 0);
+
+      app.innerHTML = `
+        <!-- Top Sticky Header -->
+        <header class="sticky top-0 z-30 bg-[#F4F6FA]/90 dark:bg-[#0F1218]/90 backdrop-blur-md border-b border-gray-200/70 dark:border-[#24332d] px-4 py-3 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            ${logoSVG}
+            <div class="leading-tight truncate">
+              <div class="font-bold text-base">${t('app_name')}</div>
+              <div class="text-[10px] text-gray-500 dark:text-gray-400 truncate">${t('app_subtitle')}</div>
+            </div>
+          </div>
+          <button data-do="switch-me" class="shrink-0 flex items-center gap-1.5 bg-white dark:bg-[#181C25] border border-gray-200 dark:border-[#262C3A] px-3 py-1.5 rounded-full text-xs font-semibold shadow-sm hover:border-emeraldQist-500 transition">
+            <span>${me === 'h' ? '👨' : '👩'}</span>
+            <span>${esc(S.names[me])}</span>
+            <span class="text-emeraldQist-600">⇄</span>
+          </button>
+        </header>
+
+        <!-- Main Scrollable Content -->
+        <main class="flex-1 px-4 pt-3 safe-bottom">
+          ${myNotes.length ? `
+            <div class="animate-slide bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-2xl p-3 mb-3">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-xs font-bold text-amber-800 dark:text-amber-200">🔔 ${t('notifications')} (${myNotes.length})</span>
+                <button data-do="seen" class="text-[11px] font-semibold text-amber-700 dark:text-amber-300 underline">${t('mark_read')}</button>
+              </div>
+              <div class="space-y-1">
+                ${myNotes.slice(0, 3).map(n => `<div class="text-xs text-amber-900 dark:text-amber-100">• ${esc(n.text)}</div>`).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          ${tab === 'home' ? renderHome() : tab === 'debts' ? renderDebts() : tab === 'goals' ? renderGoals() : tab === 'shop' ? renderShop() : renderSettings()}
+        </main>
+
+        <!-- Bottom App Navigation Bar -->
+        <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg z-30 bg-white/95 dark:bg-[#181C25]/95 backdrop-blur-md rounded-t-[28px] shadow-[0_-6px_24px_rgba(30,36,48,0.06)] dark:shadow-[0_-6px_24px_rgba(0,0,0,0.35)] border-t border-[#E8ECF2] dark:border-[#262C3A] nav-safe px-2 pt-1.5">
+          <div class="grid grid-cols-5 h-16">
+            ${[
+              ['home', '🏠', t('nav_home')],
+              ['debts', '📋', t('nav_debts')],
+              ['goals', '🎯', t('nav_goals')],
+              ['shop', '🛒', ({ ar: 'المشتريات', fr: 'Courses', en: 'Shopping' })[S.lang] || 'المشتريات'],
+              ['settings', '⚙️', t('nav_settings')]
+            ].map(([k, icon, label]) => `
+              <button data-tab="${k}" class="flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition ${
+                tab === k ? 'text-emeraldQist-700 dark:text-emerald-400' : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-200'
+              }">
+                <span class="text-lg leading-none">${icon}</span>
+                <span>${label}</span>
+              </button>
+            `).join('')}
+          </div>
+        </nav>
+      `;
+    }
+
+    /* =====================================================================
+       6. EVENT DELEGATION
+       ===================================================================== */
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      const d = btn.dataset;
+      const prevArm = arm;
+      arm = null;
+
+      if (d.tab) { tab = d.tab; render(); window.scrollTo(0, 0); return; }
+      if (d.k) { kind = d.k; pm = 'cash'; render(); return; }
+      if (d.pm) { pm = d.pm; render(); return; }
+      if (d.lang) { S.lang = d.lang; save(); render(); return; }
+      if (d.do === 'switch-me') { me = me === 'h' ? 'w' : 'h'; render(); return; }
+      if (d.do === 'toggle-theme') { S.theme = S.theme === 'dark' ? 'light' : 'dark'; save(); render(); return; }
+      if (d.do === 'seen') { S.notes = S.notes.filter(n => n.to !== me); save(); render(); return; }
+      if ((['move-past','save-names','import-json','reset'].includes(d.do)) && me !== 'h') return showToast(t('err_admin'), true);
+      if (d.do === 'import-json') { document.getElementById('import-file').click(); return; }
+      if (d.do === 'move-past') {
+        S.debts.forEach(x => x.pre = false);
+        addLog(t('move_to_past'));
+        save(); render(); return;
+      }
+
+      if (d.do === 'add-tx') {
+        const amt = Number(document.getElementById('inp-amt').value);
+        const note = document.getElementById('inp-note').value.trim();
+        const who = document.getElementById('inp-who').value;
+        const date = document.getElementById('inp-date').value || today();
+        if (!(amt > 0) || !note) return showToast(t('err_amount_name'), true);
+
+        const txObj = { id: S.id++, t: kind, amt, note, who, by: me, date };
+        if (kind === 'inc') {
+          S.tx.push(txObj);
+          const isSal = document.getElementById('inp-sal')?.checked;
+          if (isSal) {
+            if (S.sal) S.debts.forEach(x => { if (x.id < S.sal) x.pre = false; });
+            S.sal = txObj.id;
+          }
+          addLog(`${t('tab_income')}: ${note} (${amt.toLocaleString('fr-FR')} ${t('currency')})`);
+        } else if (kind === 'loan') {
+          txObj.debt = S.id++;
+          S.debts.push({ id: txObj.debt, name: note, amt, paid: 0, pre: true, createdAt: date });
+          txObj.note = `${t('from_loan')} ${note}`;
+          S.tx.push(txObj);
+          addLog(`${txObj.note} (${amt.toLocaleString('fr-FR')} ${t('currency')})`);
+        } else {
+          txObj.place = document.getElementById('inp-place')?.value.trim() || '';
+          const creditor = document.getElementById('inp-cred')?.value.trim() || '';
+          if (!spendTx(txObj, creditor, pm === 'debt')) return;
+          addLog(`${note} (${amt.toLocaleString('fr-FR')} ${t('currency')})`);
+        }
+        pm = 'cash';
+        showToast(t('msg_saved'));
+        save(); render(); return;
+      }
+
+      if (d.del) {
+        const id = Number(d.del);
+        if (prevArm !== id) { arm = id; render(); return; }
+        const tx = S.tx.find(x => x.id === id);
+        if (!tx) return;
+        if (me !== 'h' && tx.by !== me) return showToast(t('err_admin'), true);
+        if ((tx.t === 'inc' || tx.t === 'loan') && cash() - tx.amt < 0) return showToast(t('err_delete_negative'), true);
+        const linkedDebt = S.debts.find(x => x.id === tx.debt);
+        if (tx.t !== 'pay' && linkedDebt && linkedDebt.paid > 0) return showToast(t('err_delete_pay_first'), true);
+        if (tx.t === 'pay') {
+          (tx.parts || []).forEach(([did, p]) => { const q = S.debts.find(x => x.id === did); if (q) q.paid -= p; });
+        } else if (linkedDebt) {
+          S.debts = S.debts.filter(x => x.id !== linkedDebt.id);
+        }
+        if (tx.t === 'save') {
+          const g = S.goals.find(x => x.id === tx.goal);
+          if (g) g.got = Math.max(0, g.got - tx.amt);
+        }
+        S.tx = S.tx.filter(x => x.id !== id);
+        addLog(`${t('delete')}: ${tx.note} (${tx.amt.toLocaleString('fr-FR')} ${t('currency')})`);
+        save(); render(); return;
+      }
+
+      if (d.part) {
+        const amt = Number(document.getElementById('pay-' + d.part).value);
+        repayCreditor(d.part, amt);
+        return;
+      }
+      if (d.full) {
+        repayCreditor(d.full, Number(d.amt));
+        return;
+      }
+
+      if (d.do === 'add-debt') {
+        const name = document.getElementById('d-name').value.trim();
+        const amt = Number(document.getElementById('d-amt').value);
+        const due = document.getElementById('d-due').value;
+        if (!(amt > 0) || !name) return showToast(t('err_amount_name'), true);
+        S.debts.push({ id: S.id++, name, amt, paid: 0, pre: false, due, createdAt: today() });
+        addLog(`${t('add_old_debt')}: ${name} (${amt.toLocaleString('fr-FR')} ${t('currency')})`);
+        showToast(t('msg_saved'));
+        save(); render(); return;
+      }
+
+      if (d.do === 'add-goal') {
+        const name = document.getElementById('new-g-name').value.trim();
+        const amt = Number(document.getElementById('new-g-amt').value);
+        if (!(amt > 0) || !name) return showToast(t('err_amount_name'), true);
+        S.goals.push({ id: S.id++, name, amt, got: 0 });
+        addLog(`${t('new_goal')}: ${name} (${amt.toLocaleString('fr-FR')} ${t('currency')})`);
+        showToast(t('msg_saved'));
+        save(); render(); return;
+      }
+
+      if (d.goal) {
+        const g = S.goals.find(x => x.id == d.goal);
+        const amt = Number(document.getElementById('g-amt-' + g.id).value);
+        const cred = document.getElementById('g-cred-' + g.id).value.trim();
+        if (!(amt > 0)) return showToast(t('err_amount_name'), true);
+        if (spendTx({ id: S.id++, t: 'save', amt, note: `${t('save_prefix')} ${g.name}`, goal: g.id, who: me, by: me, date: today() }, cred, false)) {
+          g.got += amt;
+          addLog(`${t('save_prefix')} ${g.name} (${amt.toLocaleString('fr-FR')} ${t('currency')})`);
+          showToast(t('msg_saved'));
+          save(); render();
+        }
+        return;
+      }
+
+      if (d.do === 'save-names') {
+        S.names.h = document.getElementById('name-h').value.trim() || S.names.h;
+        S.names.w = document.getElementById('name-w').value.trim() || S.names.w;
+        showToast(t('msg_names_saved'));
+        save(); render(); return;
+      }
+
+      if (d.do === 'export-json') { exportData(); return; }
+
+      if (d.do === 'reset') {
+        if (prevArm !== 'reset') { arm = 'reset'; render(); return; }
+        S = freshState();
+        showToast(t('msg_reset'));
+        save(); render();
+      }
+    });
+
+    async function exportData() {
+      const filename = `qist-backup-${today()}.json`, data = JSON.stringify(S, null, 2);
+      try {
+        if (window.claude && window.claude.use) {
+          const dl = await window.claude.use('downloads');
+          if (!dl) return showToast(t('err_export'), true);
+          await dl.save({ filename, data });
+        } else {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+          a.download = filename; a.click();
+        }
+        showToast(t('msg_exported'));
+      } catch (e) { showToast(t('err_export'), true); }
+    }
+
+    // Validate a backup before it replaces the current data
+    function readBackup(text) {
+      const x = JSON.parse(text);
+      const num = v => typeof v === 'number' && isFinite(v);
+      const day = v => !v || /^\d{4}-\d{2}-\d{2}$/.test(v);
+      const ok = ['tx', 'debts', 'goals', 'log', 'notes'].every(k => Array.isArray(x[k]))
+        && x.tx.every(r => num(r.id) && num(r.amt) && day(r.date))
+        && x.debts.every(r => num(r.id) && num(r.amt) && num(r.paid) && day(r.due))
+        && x.goals.every(r => num(r.id) && num(r.amt) && num(r.got)) && num(x.id);
+      if (!ok) throw new Error('bad backup');
+      const base = freshState();
+      return { ...base, ...x, names: { ...base.names, ...x.names }, lang: I18N[x.lang] ? x.lang : 'ar' };
+    }
+
+    document.addEventListener('change', async (e) => {
+      if (e.target.id !== 'import-file' || me !== 'h' || !e.target.files[0]) return;
+      try { S = readBackup(await e.target.files[0].text()); save(); render(); showToast(t('msg_imported')); }
+      catch (err) { showToast(t('err_import'), true); }
+    });
+
+    Object.assign(I18N.ar, { import_json: 'استيراد نسخة احتياطية', msg_imported: 'استُعيدت البيانات.', err_import: 'الملف ليس نسخة احتياطية صالحة.', err_export: 'تعذر حفظ الملف.', err_admin: 'هذا الإجراء للمدير فقط.', err_delete_negative: 'لا يمكن الحذف: هذا المال صُرف، وسيصير النقد بالسالب.' });
+    Object.assign(I18N.fr, { import_json: 'Importer une sauvegarde', msg_imported: 'Données restaurées.', err_import: 'Fichier de sauvegarde non valide.', err_export: 'Impossible d’enregistrer le fichier.', err_admin: 'Action réservée à l’administrateur.', err_delete_negative: 'Suppression impossible : cet argent a été dépensé, le solde deviendrait négatif.' });
+    Object.assign(I18N.en, { import_json: 'Import backup', msg_imported: 'Data restored.', err_import: 'Not a valid backup file.', err_export: 'Could not save the file.', err_admin: 'Only the admin can do this.', err_delete_negative: 'Cannot delete: this money was spent and cash would go negative.' });
+
+    render();
+  </script>
+<script>
+(() => {
+  const URL_ = 'https://ssubudcgrwlezpetuqru.supabase.co', KEY = 'sb_publishable_lrAqydmcQBCqXQrUcAgUvg_p9R_TL9j';
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;inset:0;z-index:99;background:#0f1714;color:#F1F5F9;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:32px';
+  box.innerHTML = '<h1 style="font-size:28px;font-weight:700">قِسط</h1><input id="c-mail" type="email" placeholder="البريد الإلكتروني" style="padding:12px;border-radius:12px;color:#000"><input id="c-pass" type="password" placeholder="كلمة السر" style="padding:12px;border-radius:12px;color:#000"><button id="c-go" style="padding:12px;border-radius:12px;background:#5A6170">دخول</button><p id="c-err"></p>';
+  const say = m => { document.body.appendChild(box); document.getElementById('c-err').textContent = m; };
+  if (!window.supabase) return say('تعذر تحميل التطبيق. تحقق من الإنترنت وأعد فتحه.');
+  const db = window.supabase.createClient(URL_, KEY);
+  window.qistDb = db; window.qistFam = () => fam;
+  const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+  const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const TABLES = ['debts', 'goals', 'entries', 'shopping'], LIST = { debts: 'debts', goals: 'goals', entries: 'tx', shopping: 'shop' };
+  let fam = null, base = read('qist-synced'), ver = 0, busy = false, again = false, lastLog = 0;
+
+  const strip = (t, o) => { const c = { ...o }; if (t === 'debts') delete c.paid; if (t === 'goals') delete c.got; return c; };
+  const snapshot = () => Object.fromEntries(TABLES.map(t => [t, Object.fromEntries(S[LIST[t]].map(o => [o.id, JSON.stringify(strip(t, o))]))]));
+  const row = (t, d) => ({ family_id: fam.id, local_id: d.id, data: d, ...(
+    t === 'entries' ? { kind: d.t, amount: d.amt, note: d.note, place: d.place || null, who: fam.uid[d.who], day: d.date } :
+    t === 'debts' ? { creditor: d.name, amount: d.amt, due: d.due || null } : t === 'goals' ? { name: d.name, target: d.amt } : { name: d.name }) });
+
+  async function push() {
+    const { data: { session } } = await db.auth.getSession();
+    if (!session) return false;
+    base.shopping = base.shopping || {}; S.shop = S.shop || [];
+    const now = snapshot(); let ok = true;
+    for (const t of TABLES) {
+      const ids = new Set([...Object.keys(now[t]), ...Object.keys(base[t])]);
+      for (const id of ids) {
+        const a = base[t][id], b = now[t][id];
+        if (a === b) continue;
+        const q = db.from(t);
+        const { error } = !b ? await q.delete().eq('local_id', id)
+          : !a ? await q.insert(row(t, JSON.parse(b))) : await q.update(row(t, JSON.parse(b))).eq('local_id', id);
+        if (error && !error.code) return false;                 // offline: retry later
+        if (error && error.code !== '23505') { ok = false; showToast('لم تُرسل عملية، وستبقى محفوظة: ' + error.message, true); continue; }
+        if (b) base[t][id] = b; else delete base[t][id];
+        write('qist-synced', base);
+      }
+    }
+    return ok;
+  }
+
+  async function all(t) {
+    const out = [];
+    for (let i = 0; ; i += 1000) {
+      const { data, error } = await db.from(t).select('data').order('local_id').range(i, i + 999);
+      if (error) throw error;
+      out.push(...data.map(r => r.data));
+      if (data.length < 1000) return out;
+    }
+  }
+
+  async function pull() {
+    const start = ver;
+    const [debts, goals, tx, shop] = await Promise.all(TABLES.map(all));
+    const { data: log, error } = await db.from('audit_log').select('*').order('id', { ascending: false }).limit(50);
+    if (error) throw error;
+    if (start !== ver) { again = true; return; }                // changed while loading
+    const paid = {};
+    tx.forEach(x => (x.parts || []).forEach(([i, p]) => paid[i] = (paid[i] || 0) + p));
+    const sal = tx.filter(x => x.salary).map(x => x.id).sort((a, b) => a - b);
+    const prev = sal[sal.length - 2];
+    debts.forEach(d => { d.paid = paid[d.id] || 0; if (prev && d.id < prev) d.pre = false; });
+    goals.forEach(g => g.got = tx.filter(x => x.t === 'save' && x.goal === g.id).reduce((s, x) => s + x.amt, 0));
+    const verb = { INSERT: 'أضاف', UPDATE: 'عدّل', DELETE: 'حذف' };
+    const line = r => ({ id: r.id, by: r.actor === fam.uid.h ? 'h' : 'w', time: new Date(r.at).toLocaleString('fr-FR'),
+      text: `${fam.names[r.actor === fam.uid.h ? 'h' : 'w']}: ${verb[r.action.split(' ')[0]]} ${r.details.note || r.details.creditor || r.details.name} ${(r.details.amount || r.details.target) ? ' (' + (r.details.amount || r.details.target) + ' دج)' : ''}` });
+    lastLog = log.length ? log[0].id : 0;
+    const seen = read('qist-seen') || 0;
+    Object.assign(S, { tx, debts, goals, shop, names: fam.names, sal: sal[sal.length - 1], log: log.map(line),
+      notes: log.filter(r => r.id > seen && r.actor !== fam.uid[me]).map(r => ({ ...line(r), to: me })) });
+    base = snapshot(); write('qist-synced', base); origSave();
+    if (!document.activeElement || document.activeElement.tagName !== 'INPUT') render();
+  }
+
+  async function sync() {
+    if (!fam) return;
+    if (busy) { again = true; return; }
+    busy = true;
+    try { if (await push()) await pull(); } catch (e) { console.warn(e); }
+    busy = false;
+    if (again) { again = false; sync(); }
+  }
+
+  // Restoring a backup: upload everything as new rows (re-importing is harmless: duplicates are ignored)
+  const readOrig = readBackup;
+  readBackup = text => {
+    const x = readOrig(text);
+    const mark = x.sal && x.tx.find(t => t.id === x.sal); if (mark) mark.salary = true;
+    base = { debts: {}, goals: {}, entries: {}, shopping: {} };
+    return x;
+  };
+  const origSave = save;
+  save = () => {
+    const s = S.sal && S.tx.find(x => x.id === S.sal); if (s) s.salary = true;
+    ver++; origSave(); sync();
+  };
+
+  let armed = false;
+  document.addEventListener('click', async (e) => {
+    S.id = Date.now() * 1000 + Math.floor(Math.random() * 900);   // unique ids across two phones
+    if (e.target.id === 'c-go') {
+      const { error } = await db.auth.signInWithPassword({ email: document.getElementById('c-mail').value.trim(), password: document.getElementById('c-pass').value });
+      if (!error) return start();
+      const m = /invalid login/i.test(error.message) ? 'البريد أو كلمة السر غير صحيحة.' : /fetch|network/i.test(error.message) ? 'تعذر الاتصال بالإنترنت.' : error.message;
+      return say('تعذر الدخول: ' + m);
+    }
+    const b = e.target.closest && e.target.closest('[data-do]'); if (!b) return;
+    if (b.dataset.do === 'seen') write('qist-seen', lastLog);
+    if (b.dataset.do === 'switch-me') {
+      e.stopPropagation();
+      if (!armed) { armed = true; return showToast('اضغط مرة ثانية لتسجيل الخروج'); }
+      if (JSON.stringify(snapshot()) !== JSON.stringify(base)) return showToast('توجد عمليات لم تُرسل بعد. اتصل بالإنترنت أولاً.', true);
+      await db.auth.signOut(); localStorage.clear(); location.reload();
+    }
+  }, true);
+
+  async function start() {
+    const off = navigator.onLine === false;
+    let uid = off ? read('qist-uid') : null, m = off ? read('qist-members') : null;
+    if (!uid || !m) {
+      const { data: { session } } = await db.auth.getSession();
+      if (!session) return say('');
+      uid = session.user.id;
+      const { data } = await db.from('members').select('*');
+      m = data && data.length ? data : read('qist-members');
+    }
+    if (!m) return say('تعذر تحميل بيانات الأسرة. تحقق من الإنترنت.');
+    write('qist-uid', uid);
+    write('qist-members', m);
+    const h = m.find(x => x.role === 'admin'), w = m.find(x => x.role !== 'admin');
+    fam = { id: h.family_id, uid: { h: h.user_id, w: w.user_id }, names: { h: h.name, w: w.name } };
+    me = uid === h.user_id ? 'h' : 'w';
+    S.shop = S.shop || [];
+    if (!base) { S = { ...freshState(), lang: S.lang }; base = snapshot(); }
+    S.names = fam.names; box.remove(); render(); sync();
+    db.channel('qist').on('postgres_changes', { event: '*', schema: 'public' }, sync).subscribe();
+    addEventListener('online', sync);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+  }
+  start();
+})();
+</script>
+<script>
+(() => {
+  const L = { ar: { edit: 'تعديل', amt: 'المبلغ', note: 'البيان', place: 'مكان الشراء', date: 'التاريخ', who: 'من؟', save: 'حفظ', cancel: 'إلغاء', locked: 'المبلغ مرتبط بدين، لتغييره احذف العملية وأعد تسجيلها.', neg: 'لا يمكن: سيصير النقد بالسالب.', bad: 'أدخل مبلغاً وبياناً صحيحين.' },
+    fr: { edit: 'Modifier', amt: 'Montant', note: 'Libellé', place: 'Lieu d’achat', date: 'Date', who: 'Qui ?', save: 'Enregistrer', cancel: 'Annuler', locked: 'Montant lié à une dette : supprimez puis ressaisissez.', neg: 'Impossible : le solde deviendrait négatif.', bad: 'Saisissez un montant et un libellé valides.' },
+    en: { edit: 'Edit', amt: 'Amount', note: 'Description', place: 'Place', date: 'Date', who: 'Who?', save: 'Save', cancel: 'Cancel', locked: 'Amount is tied to a debt: delete and re-enter to change it.', neg: 'Not allowed: cash would go negative.', bad: 'Enter a valid amount and description.' } };
+  const T = k => (L[S.lang] || L.ar)[k];
+  const box = document.createElement('div');
+  const close = () => box.remove();
+
+  // Apply an edit; refuse if it would make cash negative. Exposed for testing.
+  window.qistApplyEdit = (tx, v) => {
+    const old = { ...tx }, was = cash();
+    if (!v.locked) tx.amt = v.amt;
+    Object.assign(tx, { note: v.note, date: v.date, who: v.who });
+    if (tx.t === 'exp') tx.place = v.place || '';
+    if (!(tx.amt > 0) || !tx.note || !tx.date || (cash() < 0 && was >= 0)) {
+      const neg = tx.amt > 0 && tx.note; Object.assign(tx, old); return neg ? T('neg') : T('bad');
+    }
+    return '';
+  };
+
+  const field = (id, label, html) => `<label class="block text-xs font-semibold mb-1">${label}</label>${html}`;
+  const cls = 'w-full min-w-0 px-3 py-2 mb-3 rounded-xl border border-gray-300 dark:border-[#262C3A] bg-white dark:bg-[#0F1218] text-sm';
+
+  function open(id) {
+    const tx = S.tx.find(x => x.id === id); if (!tx || !(me === 'h' || tx.by === me)) return;
+    const locked = !!(tx.credit || tx.debt || tx.parts);
+    box.className = 'fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-3';
+    box.innerHTML = `<div class="w-full max-w-md bg-white dark:bg-[#181C25] rounded-3xl p-4 max-h-[90vh] overflow-y-auto">
+      <h2 class="font-bold mb-3">${T('edit')}</h2>
+      ${field('', T('amt'), `<input id="e-amt" type="number" step="0.01" inputmode="decimal" value="${tx.amt}" ${locked ? 'disabled' : ''} class="${cls}">`)}
+      ${locked ? `<div class="text-[11px] text-gray-500 -mt-2 mb-3">${T('locked')}</div>` : ''}
+      ${field('', T('note'), `<input id="e-note" type="text" class="${cls}">`)}
+      ${tx.t === 'exp' ? field('', T('place'), `<input id="e-place" type="text" class="${cls}">`) : ''}
+      ${field('', T('date'), `<input id="e-date" type="date" dir="ltr" lang="fr" value="${tx.date}" class="${cls}">`)}
+      ${field('', T('who'), `<select id="e-who" class="${cls}">${Object.entries(S.names).map(([k, n]) => `<option value="${k}" ${k === tx.who ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`)}
+      <div id="e-err" class="text-sm text-red-600 mb-2"></div>
+      <div class="grid grid-cols-2 gap-2"><button id="e-save" class="py-2.5 rounded-xl bg-emeraldQist-700 text-white font-semibold">${T('save')}</button><button id="e-cancel" class="py-2.5 rounded-xl border border-gray-300 dark:border-[#262C3A]">${T('cancel')}</button></div></div>`;
+    document.body.appendChild(box);
+    document.getElementById('e-note').value = tx.note;                 // set by property: no HTML escaping issues
+    if (tx.t === 'exp') document.getElementById('e-place').value = tx.place || '';
+    box.dataset.id = id; box.dataset.locked = locked ? '1' : '';
+  }
+
+  // Keep typed values when switching "expense / income / debt": the app re-renders and would clear the form
+  let keep = null;
+  const r0 = render;
+  render = function () {
+    r0();
+    if (!keep) return;
+    for (const [id, v] of Object.entries(keep)) { const el = document.getElementById(id); if (el) { if (typeof v === 'boolean') el.checked = v; else el.value = v; } }
+    keep = null;
+  };
+
+  document.addEventListener('click', e => {
+    const t = e.target;
+    const b = t.closest && t.closest('[data-edit]');
+    if (b) return open(Number(b.dataset.edit));
+    if (t.id === 'e-cancel') return close();
+    if (t.id === 'e-save') {
+      const tx = S.tx.find(x => x.id === Number(box.dataset.id)); if (!tx) return close();
+      const err = window.qistApplyEdit(tx, { amt: Number(document.getElementById('e-amt').value), note: document.getElementById('e-note').value.trim(),
+        place: (document.getElementById('e-place') || {}).value, date: document.getElementById('e-date').value, who: document.getElementById('e-who').value, locked: box.dataset.locked === '1' });
+      if (err) return (document.getElementById('e-err').textContent = err);
+      save(); render(); close();
+    }
+  });
+  document.addEventListener('click', e => {
+    if (e.target.closest && e.target.closest('[data-pm],[data-k]')) {
+      keep = {};
+      document.querySelectorAll('#app [id^="inp-"]').forEach(el => keep[el.id] = el.type === 'checkbox' ? el.checked : el.value);
+    }
+  }, true);
+})();
+</script>
+<script>
+(() => {
+  const VERSION = '1.5.0';
+  const X = { ar: { shop: 'المشتريات', item: 'اسم العنصر', qty: 'الكمية (مثل 2 كغ)', add: 'إضافة', price: 'الثمن', conv: 'حوّل المحدد إلى مصروف', none: 'لا توجد مشتريات بعد.', bought: 'اشتُري', fbTitle: 'ملاحظات للمطور', fbText: 'اكتب ملاحظتك أو المشكلة التي واجهتها', fbImg: 'إرفاق صورة (اختياري)', fbSend: 'إرسال', fbPriv: 'تُرسل: نص ملاحظتك، والصورة إن اخترتها، ورقم الإصدار ونوع الجهاز وآخر أخطاء التطبيق. لا يُرسل سجل عملياتك المالية. لا تُظهر في الصورة معلومات حساسة.', fbOk: 'وصلت ملاحظتك. شكراً.', fbErr: 'تعذر الإرسال. تحقق من الإنترنت وأعد المحاولة.', fbEmpty: 'اكتب ملاحظتك أولاً.', pick: 'حدد عنصراً واحداً على الأقل.', ver: 'الإصدار' },
+    fr: { shop: 'Courses', item: 'Article', qty: 'Quantité (ex. 2 kg)', add: 'Ajouter', price: 'Prix', conv: 'Convertir la sélection en dépense', none: 'Aucun article.', bought: 'acheté', fbTitle: 'Remarques au développeur', fbText: 'Décrivez votre remarque ou le problème', fbImg: 'Joindre une image (facultatif)', fbSend: 'Envoyer', fbPriv: 'Envoyés : votre texte, l’image si vous en joignez une, la version, le type d’appareil et les dernières erreurs. Votre journal financier n’est pas envoyé. Évitez les informations sensibles dans l’image.', fbOk: 'Remarque envoyée. Merci.', fbErr: 'Envoi impossible. Vérifiez la connexion.', fbEmpty: 'Écrivez d’abord votre remarque.', pick: 'Sélectionnez au moins un article.', ver: 'Version' },
+    en: { shop: 'Shopping', item: 'Item', qty: 'Quantity (e.g. 2 kg)', add: 'Add', price: 'Price', conv: 'Turn selected into an expense', none: 'No items yet.', bought: 'bought', fbTitle: 'Feedback to the developer', fbText: 'Describe your feedback or the problem', fbImg: 'Attach an image (optional)', fbSend: 'Send', fbPriv: 'Sent: your text, the image if you attach one, the version, device type and the latest app errors. Your financial log is not sent. Avoid sensitive details in the image.', fbOk: 'Feedback sent. Thank you.', fbErr: 'Could not send. Check your connection.', fbEmpty: 'Write your feedback first.', pick: 'Select at least one item.', ver: 'Version' } };
+  const T = k => (X[S.lang] || X.ar)[k];
+  const sel = new Set(), openDays = new Set([today()]);
+  const errs = [];
+  addEventListener('error', e => { errs.push(String(e.message).slice(0, 120)); errs.splice(0, errs.length - 5); });
+
+  const draft = {};
+  const card = 'bg-white dark:bg-[#181C25] border border-gray-200/80 dark:border-[#262C3A] rounded-2xl p-3 mb-3';
+  const c = 'w-full min-w-0 px-3 py-2 rounded-xl border border-gray-300 dark:border-[#262C3A] bg-white dark:bg-[#0F1218] text-sm';
+  const listOf = i => i.list || 'مشتريات';
+  const group = arr => arr.reduce((g, i) => ((g[listOf(i)] = g[listOf(i)] || []).push(i), g), {});
+  // Bought items are removed for good 7 days after purchase; unbought items stay.
+  const purge = () => {
+    const limit = new Date(Date.now() - 7 * 864e5).toLocaleDateString('en-CA'), n = (S.shop || []).length;
+    S.shop = (S.shop || []).filter(i => !i.done || (i.doneDate || i.date) > limit);
+    if (S.shop.length !== n) save();
+  };
+
+  window.renderShop = function () {
+    S.shop = S.shop || [];
+    const open = group(S.shop.filter(i => !i.done)), done = S.shop.filter(i => i.done);
+    const field = (k, type, ph) => `<input data-draft="${esc(k)}" type="${type}" ${type === 'number' ? 'inputmode="decimal" min="0" step="0.01"' : ''} class="${c} mt-2" placeholder="${ph}" value="${esc(draft[k] || '')}">`;
+    return `<div class="${card}">
+      <input id="shop-list" data-draft="new-list" class="${c} mb-2" placeholder="اسم القائمة (مثال: خضر)" value="${esc(draft['new-list'] || '')}">
+      <textarea id="shop-name" data-draft="new-items" rows="2" class="${c} mb-2" placeholder="العناصر، تفصلها فاصلة: بطاطا، فلفل، خس">${esc(draft['new-items'] || '')}</textarea>
+      <button data-shop="add" class="w-full py-2.5 rounded-xl bg-emeraldQist-700 text-white font-semibold">${T('add')}</button></div>
+      ${Object.entries(open).map(([name, items]) => `<div class="${card}">
+        <div class="font-bold text-sm">${esc(name)}</div>
+        ${items.map(i => `<div class="flex items-center gap-2 mt-2 text-sm">
+          <input type="checkbox" data-shop-sel="${i.id}" ${sel.has(i.id) ? 'checked' : ''} class="w-5 h-5">
+          <span class="flex-1 min-w-0">${esc(i.name)}${i.qty ? ' · ' + esc(i.qty) : ''}</span>
+          <input data-shop-price="${i.id}" type="number" step="0.01" min="0" inputmode="decimal" placeholder="${T('price')}" value="${i.price || ''}" class="w-20 px-2 py-1 rounded-lg border border-gray-300 dark:border-[#262C3A] bg-white dark:bg-[#0F1218] text-xs">
+          <button data-shop-del="${i.id}" class="text-gray-400 px-1">✕</button></div>`).join('')}
+        ${field('amt:' + name, 'number', 'المبلغ الذي صرفته (دج)')}
+        ${field('cred:' + name, 'text', 'اسم الدائن (فقط إن اشتريت بالدين)')}
+        <button data-shop="buy" data-list="${esc(name)}" class="w-full mt-2 py-2.5 rounded-xl border border-emeraldQist-700 text-emeraldQist-700 dark:text-emerald-400 font-semibold text-sm">اشتريت المحدد ← سجّله في المصاريف</button></div>`).join('') || `<div class="text-center py-6 text-sm text-gray-400">${T('none')}</div>`}
+      ${done.length ? `<details class="${card}"><summary class="text-sm font-bold cursor-pointer">اشتُري خلال الأسبوع (${done.length})</summary>${done.map(i => `<div class="text-sm mt-2 opacity-60">✓ ${esc(listOf(i))}: ${esc(i.name)}</div>`).join('')}</details>` : ''}`;
+  };
+  document.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.draft; if (k) draft[k] = e.target.value; });
+  document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-tab="shop"]')) purge(); }, true);
+
+  const rs = renderSettings;
+  renderSettings = function () {
+    return rs() + `<div class="bg-white dark:bg-[#181C25] border border-gray-200/80 dark:border-[#262C3A] rounded-3xl p-4 mb-4"><h2 class="font-bold mb-2">${T('fbTitle')}</h2>
+      <textarea id="fb-text" maxlength="2000" rows="4" class="w-full px-3 py-2 rounded-xl border border-gray-300 dark:border-[#262C3A] bg-white dark:bg-[#0F1218] text-sm mb-2" placeholder="${T('fbText')}"></textarea>
+      <label class="block text-xs font-semibold mb-1">${T('fbImg')}</label><input id="fb-img" type="file" accept="image/*" class="mb-2 text-xs">
+      <p class="text-[11px] text-gray-500 mb-2">${T('fbPriv')}</p>
+      <button data-shop="feedback" class="w-full py-2.5 rounded-xl bg-emeraldQist-700 text-white font-semibold">${T('fbSend')}</button>
+      <button data-shop="mail" class="w-full mt-2 py-2.5 rounded-xl border border-emeraldQist-700 text-sm font-semibold">✉️ إرسال بالبريد الإلكتروني</button>
+      <div class="text-[11px] text-gray-400 mt-2">${T('ver')} ${VERSION}</div></div>`;
+  };
+
+  const shrink = file => new Promise((ok, no) => {
+    const img = new Image(); img.onload = () => {
+      const k = Math.min(1, 1280 / Math.max(img.width, img.height)), cv = document.createElement('canvas');
+      cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); cv.toBlob(b => b ? ok(b) : no(), 'image/jpeg', 0.7);
+    }; img.onerror = no; img.src = URL.createObjectURL(file);
+  });
+
+  async function feedback() {
+    const msg = document.getElementById('fb-text').value.trim(), f = document.getElementById('fb-img').files[0];
+    if (!msg) return showToast(T('fbEmpty'), true);
+    try {
+      const fam = window.qistFam(); let path = null;
+      if (f) { path = `${fam.id}/${Date.now()}.jpg`; const { error } = await window.qistDb.storage.from('feedback').upload(path, await shrink(f), { contentType: 'image/jpeg' }); if (error) throw error; }
+      const { error } = await window.qistDb.from('feedback').insert({ family_id: fam.id, message: msg, app_version: VERSION, image_path: path,
+        details: { lang: S.lang, device: navigator.userAgent.slice(0, 160), online: navigator.onLine, errors: errs } });
+      if (error) throw error;
+      document.getElementById('fb-text').value = ''; document.getElementById('fb-img').value = ''; showToast(T('fbOk'));
+    } catch (e) { showToast(T('fbErr'), true); }
+  }
+
+  document.addEventListener('toggle', e => { const d = e.target.dataset && e.target.dataset.day; if (d) e.target.open ? openDays.add(d) : openDays.delete(d); }, true);
+  document.addEventListener('change', e => {
+    const id = e.target.dataset && e.target.dataset.shopPrice; if (!id) return;
+    const i = S.shop.find(x => x.id === Number(id)); if (i) { i.price = Number(e.target.value) || 0; save(); }
+  });
+  document.addEventListener('click', e => {
+    const q = e.target.closest ? e.target.closest('button,input') : null, d = q && q.dataset; if (!d) return;
+    if (d.shopSel !== undefined) { const id = Number(d.shopSel); sel.has(id) ? sel.delete(id) : sel.add(id); return; }
+    if (d.shopDel !== undefined) { S.shop = S.shop.filter(i => i.id !== Number(d.shopDel)); save(); render(); return; }
+    if (d.shop === 'add') {
+      const list = document.getElementById('shop-list').value.trim() || 'مشتريات';
+      const names = document.getElementById('shop-name').value.split(/[,،\n]+/).map(x => x.trim()).filter(Boolean);
+      if (!names.length) return;
+      const first = S.id;
+      names.forEach((name, n) => S.shop.push({ id: first + n, list, name, qty: '', price: 0, done: false, date: today(), by: me }));
+      S.id = first + names.length;
+      delete draft['new-list']; delete draft['new-items']; save(); render();
+    } else if (d.shop === 'buy') {
+      const list = d.list, items = S.shop.filter(i => !i.done && listOf(i) === list && sel.has(i.id));
+      if (!items.length) return showToast(T('pick'), true);
+      const amt = Math.round((Number(draft['amt:' + list]) || items.reduce((a, i) => a + (Number(i.price) || 0), 0)) * 100) / 100;
+      if (!(amt > 0)) return showToast('اكتب المبلغ الذي صرفته.', true);
+      const cred = (draft['cred:' + list] || '').trim();
+      if (!spendTx({ id: S.id++, t: 'exp', amt, note: list, place: '', who: me, by: me, date: today() }, cred, !!cred)) return;
+      items.forEach(i => { i.done = true; i.doneDate = today(); sel.delete(i.id); });
+      delete draft['amt:' + list]; delete draft['cred:' + list];
+      addLog(`${list} (${amt.toLocaleString('fr-FR')} ${t('currency')})`);
+      save(); render(); showToast(t('msg_saved'));
+    } else if (d.shop === 'mail') {
+      const msg = document.getElementById('fb-text').value.trim();
+      if (!msg) return showToast(T('fbEmpty'), true);
+      location.href = 'mailto:qalaa.team.2013@gmail.com?subject=' + encodeURIComponent('ملاحظة على تطبيق قسط ' + VERSION) + '&body=' + encodeURIComponent(msg);
+    } else if (d.shop === 'feedback') feedback();
+  });
+})();
+</script>
+<script>
+// Receive one debt from the separate "ديوني" app; nothing is added without confirmation.
+(() => {
+  const K = 'qist-dz';
+  const take = () => {
+    if (!location.hash.startsWith('#dz=')) return;
+    try { sessionStorage.setItem(K, decodeURIComponent(location.hash.slice(4))); } catch (e) {}
+    history.replaceState(null, '', location.pathname);
+  };
+  let box = null;
+  const done = () => { sessionStorage.removeItem(K); if (box) box.remove(); box = null; };
+  const show = () => {
+    let x;
+    try { x = JSON.parse(sessionStorage.getItem(K)); } catch (e) { return done(); }
+    if (!x || box || !window.qistFam || !window.qistFam()) return;
+    if (!/^[a-z0-9]+$/.test(x.id) || !(x.amt >= 0) || typeof x.name !== 'string') return done();
+    const d = S.debts.find(q => q.dz === x.id), fr = n => n.toLocaleString('fr-FR') + ' دج';
+    if (!d && !x.amt) return done();
+    box = document.createElement('div');
+    box.style.cssText = 'position:fixed;left:12px;right:12px;bottom:90px;z-index:98;background:#fff;color:#1E2430;border:2px solid #b91c1c;border-radius:18px;padding:16px;direction:rtl';
+    const p = document.createElement('p'), ok = document.createElement('button'), no = document.createElement('button');
+    p.textContent = (d ? `تحديث دين ${x.name}: الباقي من ${fr(left(d))} إلى ${fr(x.amt)}؟` : `إضافة دين: ${x.name}، ${fr(x.amt)}؟`) + ' (سيظهر للزوجين)';
+    ok.textContent = 'تأكيد'; no.textContent = 'إلغاء';
+    ok.style.cssText = 'background:#b91c1c;color:#fff;padding:10px 24px;border-radius:12px;margin-inline-end:8px';
+    no.style.cssText = 'border:1px solid #999;padding:10px 24px;border-radius:12px';
+    ok.onclick = () => {
+      const cur = S.debts.find(q => q.dz === x.id);
+      if (cur) cur.amt = Math.round(((Number(cur.paid) || 0) + x.amt) * 100) / 100;
+      else S.debts.push({ id: Date.now(), dz: x.id, name: x.name, amt: x.amt, paid: 0, pre: false, due: '', createdAt: today() });
+      addLog(`دين من ديوني: ${x.name} (${fr(x.amt)})`);
+      save(); render(); done();
+    };
+    no.onclick = done;
+    box.append(p, ok, no);
+    document.body.appendChild(box);
+  };
+  take();
+  addEventListener('hashchange', take);
+  // wait for sign-in and the first sync before asking
+  let ready = 0;
+  setInterval(() => { if (window.qistFam && window.qistFam()) { if (++ready > 2) show(); } }, 1000);
+})();
+</script>
+</body>
+</html>
